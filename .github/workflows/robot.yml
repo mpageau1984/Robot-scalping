@@ -1,0 +1,63 @@
+name: Robot papier
+
+# Une passe aux 10 minutes : le robot rejoue toutes les bougies 1 minute écoulées depuis la passe précédente.
+# L'état du compte et la page de suivi vivent sur la branche gh-pages (un seul commit, réécrit à chaque passe).
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      backtest_days:
+        description: "Refaire la simulation historique sur N jours (0 = non)"
+        default: "0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: robot-papier
+  cancel-in-progress: false
+
+jobs:
+  passe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Récupérer le site et l'état du compte
+        env:
+          REMOTE: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+        run: |
+          if git ls-remote --exit-code --heads "$REMOTE" gh-pages >/dev/null 2>&1; then
+            git clone --quiet --depth 1 --branch gh-pages "$REMOTE" site
+          else
+            mkdir site && cd site && git init --quiet -b gh-pages && git remote add origin "$REMOTE"
+          fi
+
+      - name: Simulation historique (première passe, ou sur demande)
+        env:
+          DAYS_INPUT: ${{ github.event.inputs.backtest_days }}
+        run: |
+          DAYS="${DAYS_INPUT:-0}"
+          if [ ! -f site/data/backtest.json ] && [ "$DAYS" = "0" ]; then DAYS=90; fi
+          if [ "$DAYS" != "0" ]; then
+            python3 -m tradingbot.backtest --days "$DAYS" --out site/data/backtest.json \
+              --note "Bougies 1 minute réelles, rejouées avec les réglages actuels." || echo "Simulation ignorée pour cette passe."
+          fi
+
+      - name: Passe du robot (compte papier)
+        run: python3 -m tradingbot.run --site-dir site
+
+      - name: Publier la page et l'état
+        run: |
+          cd site
+          git config user.name "robot-papier"
+          git config user.email "robot-papier@users.noreply.github.com"
+          git add -A
+          if git rev-parse --verify --quiet HEAD >/dev/null; then
+            git commit --quiet --amend -m "Passe du $(date -u +%Y-%m-%dT%H:%MZ)"
+          else
+            git commit --quiet -m "Passe du $(date -u +%Y-%m-%dT%H:%MZ)"
+          fi
+          git push --quiet --force origin gh-pages

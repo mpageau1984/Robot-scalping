@@ -1,0 +1,86 @@
+{
+  "account": {
+    "initial_equity": 50000,
+    "currency": "USD"
+  },
+  "pairs": [
+    "BTC-USD",
+    "ETH-USD",
+    "SOL-USD"
+  ],
+  "allow_short": false,
+  "data_sources": [
+    "bitstamp",
+    "coinbase",
+    "kraken"
+  ],
+  "warmup_minutes": 4500,
+  "equity_sample_min": 15,
+  "custom_domain": "",
+  "fees": {
+    "model": "kraken_pro_spot",
+    "slippage_pct": 0.02
+  },
+  "risk": {
+    "risk_per_trade_pct": 0.5,
+    "max_position_pct": 40,
+    "max_total_exposure_pct": 100,
+    "max_open_positions": 3,
+    "min_notional": 250,
+    "daily_loss_limit_pct": 1.5,
+    "dd_throttle": [
+      [
+        3,
+        0.5
+      ],
+      [
+        6,
+        0.25
+      ],
+      [
+        10,
+        0.1
+      ]
+    ],
+    "adaptive": {
+      "window": 20,
+      "probation_below_r": -0.2,
+      "probation_mult": 0.5,
+      "boost_above_r": 0.2,
+      "boost_mult": 1.25
+    },
+    "cooldown_min": 30
+  },
+  "strategies": {
+    "cassure": {
+      "enabled": true,
+      "tf_min": 15,
+      "don_n": 48,
+      "ema_fast": 20,
+      "ema_slow": 100,
+      "atr_n": 14,
+      "stop_atr": 2.0,
+      "trail_atr": 3.0,
+      "max_hold_bars": 32,
+      "vol_n": 20,
+      "vol_mult": 2.0,
+      "cost_mult": 2.5,
+      "max_stop_pct": 3.0
+    },
+    "retour": {
+      "enabled": true,
+      "tf_min": 5,
+      "ma_n": 48,
+      "z_entry": 3.0,
+      "rsi_n": 14,
+      "rsi_max": 22,
+      "atr_n": 14,
+      "stop_atr": 2.5,
+      "max_hold_bars": 36,
+      "order_valid_min": 10,
+      "edge_mult": 4.0,
+      "cost_mult": 2.5,
+      "max_stop_pct": 3.0
+    }
+  }
+}
