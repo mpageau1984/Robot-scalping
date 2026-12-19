@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robot de scalping papier</title>
+<meta name="claude:search" content="Tableau de bord d'un robot de scalping crypto en mode papier avec un compte virtuel de 50 000 $. On y suit le capital, la courbe d'équité, les positions ouvertes, les transactions, les frais et les résultats par stratégie, en direct ou sur une simulation historique. Page sobre de type registre de trading, thème clair ou sombre. Aussi appelé paper trading, backtest, suivi de bot de trading.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,600;112,700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Plan : registre de trading sobre. Une colonne, résumé d'abord, détail ensuite. Chiffres alignés, bleu = donnée, rouge = perte. */
+:root{--bg:#f3f5f8;--surface:#fff;--ink:#16202b;--muted:#5b6876;--line:#dbe2ea;--accent:#257de0;--loss:#ec4647;--good:#0a7d32;--warn:#a86200;--crit:#c42b2b;--soft:#e9eff6;
+--display:"Archivo","Arial Narrow",Arial,sans-serif;--body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f141a;--surface:#171e26;--ink:#e8edf2;--muted:#94a1af;--line:#2a3541;--accent:#338ced;--loss:#eb6263;--good:#46c06f;--warn:#e0a030;--crit:#ff8080;--soft:#1e2832}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f141a;--surface:#171e26;--ink:#e8edf2;--muted:#94a1af;--line:#2a3541;--accent:#338ced;--loss:#eb6263;--good:#46c06f;--warn:#e0a030;--crit:#ff8080;--soft:#1e2832}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--body);font-variant-numeric:tabular-nums}
+main{max-width:980px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:18px}
+h1,h2{font-family:var(--display);text-wrap:balance;margin:0}
+h2{font-size:16px;letter-spacing:.01em}
+section{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.muted{color:var(--muted)} .small{font-size:13px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13.5px;white-space:nowrap}
+th{font-weight:500;color:var(--muted);text-align:right;padding:6px 10px 6px 0;border-bottom:1px solid var(--line)}
+td{text-align:right;padding:7px 10px 7px 0;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+tr:last-child td{border-bottom:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+header{display:flex;flex-direction:column;gap:10px}
+header h1{font-size:26px;line-height:1.15}
+.tabs{display:inline-flex;background:var(--soft);border-radius:8px;padding:3px;gap:3px;align-self:flex-start}
+.tabs button{font:500 14px var(--body);color:var(--muted);background:none;border:0;border-radius:6px;padding:7px 14px;cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;border:1px solid currentColor;border-radius:99px;padding:2px 9px;white-space:nowrap}
+.pill.good{color:var(--good)} .pill.warn{color:var(--warn)} .pill.crit{color:var(--crit)} .pill.info{color:var(--muted)}
+.statusrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+</style>
+<header>
+  <h1>Robot de scalping · compte papier</h1>
+  <div class="tabs" role="tablist" aria-label="Vue">
+    <button role="tab" id="tab-direct" data-view="live" aria-selected="false">En direct</button>
+    <button role="tab" id="tab-simulation" data-view="backtest" aria-selected="false">Simulation historique</button>
+  </div>
+  <div class="statusrow" id="status"></div>
+  <div class="muted small" id="context"></div>
+</header>
+
+<div id="empty" hidden>
+  <section><h2 id="empty-title"></h2><p class="muted" id="empty-text" style="margin:0;max-width:65ch"></p></section>
+</div>
+
+<div id="content" style="display:flex;flex-direction:column;gap:18px">
+
+<style>
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.tile .k{font-size:12.5px;color:var(--muted)}
+.tile .v{font:700 22px/1.2 var(--display);overflow-wrap:anywhere}
+.tile .s{font-size:12.5px;color:var(--muted)}
+.up{color:var(--accent)} .down{color:var(--loss)}
+</style>
+<div class="tiles" id="tiles"></div>
+
+<style>
+.chartbox{position:relative;height:260px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+</style>
+<section>
+  <h2>Capital du compte</h2>
+  <div class="chartbox"><canvas id="eqChart" role="img" aria-label="Courbe du capital dans le temps"></canvas></div>
+  <div class="muted small" id="eqNote"></div>
+</section>
+
+<style>
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px 24px}
+.kv div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.kv div span:first-child{color:var(--muted)}
+.kv div span:last-child{text-align:right}
+</style>
+<section>
+  <h2>Taille des positions et risque, en ce moment</h2>
+  <div class="statusrow" id="riskPills"></div>
+  <div class="kv" id="riskKv"></div>
+</section>
+
+<section>
+  <h2>Positions ouvertes</h2>
+  <div class="scroll" id="positions"></div>
+</section>
+
+<section>
+  <h2>Résultats par stratégie</h2>
+  <div class="scroll" id="byStrat"></div>
+  <h2>Par paire</h2>
+  <div class="scroll" id="byPair"></div>
+  <h2>Par motif de sortie</h2>
+  <div class="scroll" id="byReason"></div>
+</section>
+
+<section>
+  <h2>Ce que les frais changent</h2>
+  <p class="muted small" style="margin:0;max-width:65ch">Mêmes transactions, recalculées avec un tarif unique par côté. La ligne à 0 % montre ce que les signaux valent avant frais.</p>
+  <div class="scroll" id="feeTable"></div>
+</section>
+
+<section>
+  <h2 id="pnlTitle">Gains et pertes par jour</h2>
+  <div class="legend"><span><i style="background:var(--accent)"></i>Gain</span><span><i style="background:var(--loss)"></i>Perte</span></div>
+  <div class="chartbox" style="height:200px"><canvas id="pnlChart" role="img" aria-label="Gains et pertes par période"></canvas></div>
+</section>
+
+<section>
+  <h2>Dernières transactions</h2>
+  <div class="muted small" id="tradesNote"></div>
+  <div class="scroll" id="trades"></div>
+</section>
+
+</div>
+
+<footer class="muted small" style="max-width:65ch">Compte papier : aucun ordre réel n'est envoyé, le robot lit seulement des prix publics. Les exécutions sont simulées avec frais et glissement.</footer>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const nf0 = new Intl.NumberFormat("fr-CA", {maximumFractionDigits: 0});
+const nf2 = new Intl.NumberFormat("fr-CA", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const money = (x, d = 0) => (d ? nf2 : nf0).format(x) + " $";
+const signed = (x, d = 0) => (x > 0 ? "+" : x < 0 ? "−" : "") + (d ? nf2 : nf0).format(Math.abs(x)) + " $";
+const pct = (x, d = 2) => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(d).replace(".", ",") + " %";
+const num = (x, d = 2) => x == null ? "—" : Number(x).toFixed(d).replace(".", ",");
+const arrow = x => x > 0 ? '<span class="up" aria-hidden="true">▲</span> ' : x < 0 ? '<span class="down" aria-hidden="true">▼</span> ' : "";
+const dt = ts => new Date(ts * 1000).toLocaleString("fr-CA", {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
+const day = ts => new Date(ts * 1000).toLocaleDateString("fr-CA", {year: "numeric", month: "short", day: "numeric"});
+const STRAT = {cassure: "Cassure (momentum)", retour: "Retour à la moyenne"};
+const price = x => x >= 1000 ? nf2.format(x) : Number(x).toPrecision(5).replace(".", ",");
+
+const DATA = {live: null, backtest: null};
+let view = null, charts = {}, allTradeRows = [];
+
+async function load(name) {
+  try {
+    const r = await fetch("data/" + name + ".json", {cache: "no-store"});
+    return r.ok ? await r.json() : null;
+  } catch (e) { return null; }
+}
+
+function table(head, rows, empty) {
+  if (!rows.length) return '<p class="muted" style="margin:0">' + esc(empty) + "</p>";
+  return "<table><thead><tr>" + head.map(h => "<th>" + esc(h) + "</th>").join("") + "</tr></thead><tbody>" +
+    rows.map(r => "<tr>" + r.map(c => "<td>" + c + "</td>").join("") + "</tr>").join("") + "</tbody></table>";
+}
+
+function statRows(group, label) {
+  return Object.entries(group || {}).filter(([, s]) => s.n).map(([k, s]) => [
+    esc(label ? label(k) : k), s.n, num(s.win_rate, 1) + " %", arrow(s.net) + signed(s.net), signed(s.gross),
+    money(s.fees), num(s.avg_r, 2) + " R", s.pf == null ? "—" : num(s.pf, 2), Math.round(s.avg_hold_min) + " min"]);
+}
+const STAT_HEAD = ["", "Transactions", "Gagnantes", "Net", "Avant frais", "Frais", "Résultat moyen", "Facteur de profit", "Durée moyenne"];
+
+function render() {
+  const d = DATA[view];
+  document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.view === view));
+  $("empty").hidden = !!d;
+  $("content").style.display = d ? "flex" : "none";
+  if (!d) {
+    $("status").innerHTML = '<span class="pill info">En attente</span>';
+    $("context").textContent = "";
+    if (view === "live") {
+      $("empty-title").textContent = "Le compte en direct n'a pas encore démarré";
+      $("empty-text").textContent = "Dès que le robot tourne sur GitHub, il ouvre le compte papier de 50 000 $ et cette page se remplit toute seule, aux 5 minutes environ. En attendant, la simulation historique montre le même robot rejoué sur de vraies bougies.";
+    } else {
+      $("empty-title").textContent = "Pas encore de simulation historique";
+      $("empty-text").textContent = "Lance le backtest (python -m tradingbot.backtest) pour remplir cet onglet.";
+    }
+    return;
+  }
+  const m = d.meta, a = d.account, s = d.stats, all = s.all, live = m.mode === "live";
+  const age = Date.now() / 1000 - m.updated_ts;
+  $("status").innerHTML = live
+    ? (age < 1800 ? '<span class="pill good">● Robot actif</span>' : '<span class="pill warn">▲ Dernière passe il y a ' + Math.round(age / 60) + " min</span>") +
+      '<span class="pill info">Argent virtuel</span><span class="muted small">Mis à jour ' + dt(m.updated_ts) + "</span>"
+    : '<span class="pill info">Rejeu sur données réelles</span><span class="pill info">Argent virtuel</span>';
+  const src = [...new Set(Object.values(m.sources || {}))].join(", ");
+  $("context").textContent = (live ? "Depuis le " + day(m.start_ts) : "Du " + day(m.start_ts) + " au " + day(m.updated_ts)) +
+    " · " + m.pairs.join(", ") + " · " + (m.allow_short ? "achats et ventes à découvert" : "achats seulement") +
+    (src ? " · prix : " + src : "") + (m.note ? " · " + m.note : "");
+
+  $("tiles").innerHTML = [
+    ["Capital", money(a.equity), "départ " + money(a.initial)],
+    ["Résultat net", arrow(a.pnl) + signed(a.pnl), pct(a.pnl_pct)],
+    ["Avant frais", signed(all.gross || 0), "ce que valent les signaux"],
+    ["Frais payés", money(all.fees || 0), nf0.format(all.volume || 0) + " $ négociés"],
+    ["Pire recul", "−" + num(a.max_dd_pct, 2) + " %", "depuis un sommet"],
+    ["Transactions", all.n || 0, all.n ? num(all.win_rate, 1) + " % gagnantes" : "aucune pour l'instant"],
+  ].map(([k, v, sub]) => '<div class="tile"><span class="k">' + k + '</span><span class="v">' + v + '</span><span class="s">' + sub + "</span></div>").join("");
+
+  const base = m.risk_cfg.risk_per_trade_pct, rn = a.risk_now || {};
+  const minR = Math.min(...Object.values(rn), base);
+  $("riskPills").innerHTML =
+    (a.day_blocked ? '<span class="pill crit">■ Entrées bloquées aujourd\'hui (limite de perte)</span>' : "") +
+    (minR < base ? '<span class="pill warn">▼ Risque réduit automatiquement</span>' : Math.max(...Object.values(rn), base) > base ? '<span class="pill good">▲ Risque augmenté</span>' : '<span class="pill good">● Risque normal</span>');
+  $("riskKv").innerHTML = [
+    ...Object.entries(rn).map(([k, v]) => ["Risque par transaction · " + (STRAT[k] || k), num(v, 3) + " % ≈ " + money(a.equity * v / 100)]),
+    ["Risque de base", num(base, 2) + " % du capital"],
+    ["Recul actuel depuis le sommet", "−" + num(a.dd_pct, 2) + " %"],
+    ["Perte du jour / limite", num(a.day_loss_pct, 2) + " % / " + num(m.risk_cfg.daily_loss_limit_pct, 1) + " %"],
+    ["Plafond par position", m.risk_cfg.max_position_pct + " % du capital, " + m.risk_cfg.max_open_positions + " positions max"],
+    ["Capital engagé", money(a.exposure) + " (" + num(a.exposure / a.equity * 100, 0) + " %)"],
+    ["Frais appliqués", m.fee_model === "fixed" ? "fixes" : "Kraken Pro, palier " + a.fee_tier],
+    ["Maker / taker", num(a.maker_pct, 2) + " % / " + num(a.taker_pct, 2) + " %"],
+    ["Volume négocié sur 30 jours", money(a.vol30)],
+  ].map(([k, v]) => "<div><span>" + esc(k) + "</span><span>" + esc(v) + "</span></div>").join("");
+
+  $("positions").innerHTML = table(["Paire", "Stratégie", "Sens", "Entrée", "Dernier prix", "Montant", "Gain latent", "Stop", "Cible", "Risque", "Depuis"],
+    d.positions.map(p => [esc(p.pair), esc(STRAT[p.strat] || p.strat), p.side > 0 ? "Achat" : "Vente", price(p.entry), price(p.last), money(p.notional),
+      arrow(p.unreal) + signed(p.unreal, 2), price(p.stop), p.tp == null ? "—" : price(p.tp), money(p.risk_usd), dt(p.entry_ts)]),
+    "Aucune position ouverte.");
+
+  $("byStrat").innerHTML = table(STAT_HEAD, statRows(s.by_strat, k => STRAT[k] || k), "Aucune transaction fermée pour l'instant.");
+  $("byPair").innerHTML = table(STAT_HEAD, statRows(s.by_pair), "Aucune transaction fermée pour l'instant.");
+  $("byReason").innerHTML = table(STAT_HEAD, statRows(s.by_reason, k => k.charAt(0).toUpperCase() + k.slice(1)), "Aucune transaction fermée pour l'instant.");
+  $("feeTable").innerHTML = table(["Frais par côté", "Résultat net", "En % du capital de départ"],
+    (s.fee_sensitivity || []).map(([f, v]) => [num(f, 2) + " %", arrow(v) + signed(v), pct(v / a.initial * 100)]), "Aucune transaction fermée pour l'instant.");
+
+  const tr = d.trades.slice().reverse();
+  const row = t => [dt(t.exit_ts), esc(t.pair), esc(STRAT[t.strat] || t.strat), t.side > 0 ? "Achat" : "Vente", price(t.entry), price(t.exit),
+    money(t.notional), arrow(t.net) + signed(t.net, 2), money(t.fees, 2), num(t.r, 2) + " R", esc(t.reason), t.hold_min + " min"];
+  const TH = ["Sortie", "Paire", "Stratégie", "Sens", "Prix d'entrée", "Prix de sortie", "Montant", "Net", "Frais", "Résultat", "Motif", "Durée"];
+  $("trades").innerHTML = table(TH, tr.slice(0, 25).map(row), "Aucune transaction fermée pour l'instant.");
+  $("tradesNote").textContent = tr.length > 25 ? "Les 25 plus récentes sur " + tr.length + "." : "";
+  allTradeRows = tr.map(t => Object.fromEntries(row(t).map((c, i) => [TH[i], String(c).replace(/<[^>]+>/g, "")])));
+
+  drawCharts(d);
+}
+
+function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+const crosshair = {id: "crosshair", afterDatasetsDraw(c) {
+  const t = c.tooltip; if (!t || !t.getActiveElements().length) return;
+  const x = t.getActiveElements()[0].element.x, {top, bottom} = c.chartArea, g = c.ctx;
+  g.save(); g.strokeStyle = css("--muted"); g.lineWidth = 1; g.setLineDash([3, 3]);
+  g.beginPath(); g.moveTo(x, top); g.lineTo(x, bottom); g.stroke(); g.restore();
+}};
+
+function drawCharts(d) {
+  if (!window.Chart) return;
+  Object.values(charts).forEach(c => c.destroy()); charts = {};
+  const ink = css("--ink"), muted = css("--muted"), line = css("--line"), accent = css("--accent"), loss = css("--loss"), surface = css("--surface");
+  Chart.defaults.font.family = css("--body"); Chart.defaults.color = muted;
+  const eq = d.equity.map(([t, v]) => ({x: t * 1000, y: v}));
+  if (eq.length && d.meta.updated_ts * 1000 > eq[eq.length - 1].x) eq.push({x: d.meta.updated_ts * 1000, y: d.account.equity});
+  const span = eq.length ? eq[eq.length - 1].x - eq[0].x : 0;
+  const tick = v => new Date(v).toLocaleDateString("fr-CA", span > 3 * 864e5 ? {month: "short", day: "numeric"} : {day: "numeric", hour: "2-digit", minute: "2-digit"});
+  const scaleX = {type: "linear", bounds: "data", min: eq.length ? eq[0].x : undefined, max: eq.length ? eq[eq.length - 1].x : undefined,
+    grid: {display: false}, border: {color: line}, ticks: {maxTicksLimit: 5, callback: tick, maxRotation: 0, includeBounds: false}};
+  const tip = {backgroundColor: surface, titleColor: ink, bodyColor: ink, borderColor: line, borderWidth: 1, padding: 10, displayColors: false};
+  charts.eq = new Chart($("eqChart"), {type: "line", plugins: [crosshair],
+    data: {datasets: [
+      {label: "Capital", data: eq, borderColor: accent, borderWidth: 2, pointRadius: eq.map((_, i) => i === eq.length - 1 ? 4 : 0), pointBackgroundColor: accent,
+       pointHoverRadius: 4, tension: 0, fill: {target: {value: d.account.initial}, above: accent + "22", below: accent + "22"}},
+      {label: "Départ", data: eq.length ? [{x: eq[0].x, y: d.account.initial}, {x: eq[eq.length - 1].x, y: d.account.initial}] : [], borderColor: muted, borderWidth: 1, borderDash: [4, 4], pointRadius: 0, pointHoverRadius: 0}]},
+    options: {responsive: true, maintainAspectRatio: false, animation: false, parsing: false, normalized: true,
+      interaction: {mode: "index", intersect: false}, plugins: {legend: {display: false}, decimation: {enabled: true, algorithm: "lttb", samples: 600},
+        tooltip: {...tip, filter: i => i.datasetIndex === 0, callbacks: {title: i => i.length ? new Date(i[0].parsed.x).toLocaleString("fr-CA", {dateStyle: "medium", timeStyle: "short"}) : "", label: i => "Capital : " + money(i.parsed.y, 2)}}},
+      scales: {x: scaleX, y: {grid: {color: line}, border: {display: false}, ticks: {maxTicksLimit: 5, callback: v => nf0.format(v) + " $"}}}}});
+  $("eqNote").textContent = "Ligne pointillée : capital de départ (" + money(d.account.initial) + "). Positions ouvertes comptées au dernier prix.";
+
+  let bars = d.daily.map(([t, , p]) => ({x: t * 1000, y: p})), weekly = false;
+  if (bars.length > 60) {
+    weekly = true; const w = new Map();
+    for (const b of bars) { const k = Math.floor((b.x / 864e5 + 3) / 7); w.set(k, (w.get(k) || 0) + b.y); }
+    bars = [...w].map(([k, y]) => ({x: (k * 7 - 3) * 864e5, y}));
+  }
+  $("pnlTitle").textContent = weekly ? "Gains et pertes par semaine" : "Gains et pertes par jour";
+  charts.pnl = new Chart($("pnlChart"), {type: "bar",
+    data: {datasets: [{data: bars, backgroundColor: bars.map(b => b.y >= 0 ? accent : loss), borderRadius: 3, borderSkipped: "start", maxBarThickness: 22, categoryPercentage: .9, barPercentage: .85}]},
+    options: {responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
+      plugins: {legend: {display: false}, tooltip: {...tip, callbacks: {title: i => (weekly ? "Semaine du " : "") + day(i[0].parsed.x / 1000 + (weekly ? 0 : 43200)), label: i => signed(i.parsed.y, 2)}}},
+      scales: {x: {...scaleX, offset: true, min: bars.length ? bars[0].x : undefined, max: bars.length ? bars[bars.length - 1].x : undefined}, y: {grid: {color: c => c.tick.value === 0 ? muted : line}, border: {display: false}, ticks: {maxTicksLimit: 5, callback: v => nf0.format(v) + " $"}}}}});
+}
+
+function setView(v, push) {
+  view = v;
+  if (push) location.hash = v === "live" ? "direct" : "simulation";
+  render();
+}
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => setView(b.dataset.view, true)));
+addEventListener("hashchange", () => { const v = location.hash === "#simulation" ? "backtest" : location.hash === "#direct" ? "live" : null; if (v && v !== view) setView(v); });
+addEventListener("claude:export", e => e.detail.setRows("#trades", allTradeRows));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => DATA[view] && drawCharts(DATA[view]));
+new MutationObserver(() => DATA[view] && drawCharts(DATA[view])).observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme"]});
+
+async function refresh(first) {
+  const [l, b] = await Promise.all([load("state"), first || !DATA.backtest ? load("backtest") : DATA.backtest]);
+  if (l) DATA.live = l;
+  if (b) DATA.backtest = b;
+  if (first) view = location.hash === "#simulation" ? "backtest" : location.hash === "#direct" ? "live" : (DATA.live ? "live" : "backtest");
+  render();
+}
+refresh(true);
+setInterval(() => refresh(false), 60000);
+</script>
+</body>
+</html>
