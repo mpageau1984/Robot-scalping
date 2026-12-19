@@ -16,7 +16,7 @@
   ],
   "warmup_minutes": 4500,
   "equity_sample_min": 15,
-  "custom_domain": "",
+  "custom_domain": "tradingbot.pageau.ai",
   "fees": {
     "model": "kraken_pro_spot",
     "slippage_pct": 0.02
